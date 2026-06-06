@@ -4,13 +4,29 @@ from PyQt5.QtCore import Qt, QSize, QTimer
 from dotenv import dotenv_values
 import sys
 import os
+
 env_vars = dotenv_values(".env")
 
-Assistantname = env_vars.get("Assistantname")
-current_dir = os.getcwd()
+Assistantname = env_vars.get("Assistantname", "Assistant")
+Username = env_vars.get("Username", "User")
+frontend_dir = os.path.dirname(os.path.abspath(__file__))
 old_chat_message = ""
-TempDirPath = rf"{current_dir}\Frontend\Files"
-GraphicsDirPath = rf"{current_dir}\Frontend\Graphics"
+TempDirPath = os.path.join(frontend_dir, "Files")
+GraphicsDirPath = os.path.join(frontend_dir, "Graphics")
+
+os.makedirs(TempDirPath, exist_ok=True)
+
+def _ensure_temp_file(filename, default_content=""):
+      path = os.path.join(TempDirPath, filename)
+      if not os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as file:
+                  file.write(default_content)
+      return path
+
+_ensure_temp_file("Mic.data", "False")
+_ensure_temp_file("Status.data", "")
+_ensure_temp_file("Responses.data", "")
+_ensure_temp_file("Database.data", "")
 
 def AnswerModifier(Answer):
       lines = Answer.split('\n')
@@ -32,27 +48,27 @@ def QueryModifier(Query):
 
       else:
             if query_words[-1][-1] in ['.', '?', '!']:
-                     new_query = new_query[:-1] + "?"
+                     new_query = new_query[:-1] + "."
             else:
                      new_query += "."
 
       return new_query.capitalize()
 
 def SetMicrophoneStatus(Command):
-      with open(rf'{TempDirPath}\Mic.data', "w", encoding='utf-8') as file:
+      with open(TempDirectoryPath('Mic.data'), "w", encoding='utf-8') as file:
             file.write(Command)
 
 def GetMicrophoneStatus():
-      with open(rf'{TempDirPath}\Mic.data', "r", encoding='utf-8') as file:
+      with open(TempDirectoryPath('Mic.data'), "r", encoding='utf-8') as file:
             Status = file.read()
       return Status
 
 def SetAssistantStatus(Status):
-      with open(rf'{TempDirPath}\Status.data', "w", encoding='utf-8') as file:
+      with open(TempDirectoryPath('Status.data'), "w", encoding='utf-8') as file:
             file.write(Status)
 
 def GetAssistantStatus():
-      with open(rf'{TempDirPath}\Status.data', "r", encoding='utf-8') as file:
+      with open(TempDirectoryPath('Status.data'), "r", encoding='utf-8') as file:
             Status = file.read()
       return Status
 
@@ -63,15 +79,13 @@ def MicButtonClosed():
        SetMicrophoneStatus("True")
 
 def GraphicsDirectoryPath(Filename):
-       Path = rf'{GraphicsDirPath}\{Filename}'
-       return Path
+       return os.path.join(GraphicsDirPath, Filename)
 
 def TempDirectoryPath(Filename):
-       Path = rf'{TempDirPath}\{Filename}'
-       return Path
+       return os.path.join(TempDirPath, Filename)
 
 def ShowTextToScreen(Text):
-      with open(rf'{TempDirPath}\Responses.data', "w", encoding='utf-8') as file:
+      with open(TempDirectoryPath('Responses.data'), "w", encoding='utf-8') as file:
             file.write(Text)
 
 class ChatSection(QWidget):
@@ -157,29 +171,63 @@ class ChatSection(QWidget):
             """)
 
       def loadMessages(self):
-             
-             global old_chat_message
+            global old_chat_message
+            try:
+                  with open(TempDirectoryPath('Responses.data'), "r", encoding='utf-8') as file:
+                        messages = file.read().strip()
+            except FileNotFoundError:
+                  return
 
-             with open(TempDirectoryPath('Responses.data'), "r", encoding='utf-8') as file:
-                   messages = file.read()
-                   
-                   if None==messages:
-                          pass
-                   
-                   elif len(messages)<=1:
-                          pass
-                   
-                   elif str(old_chat_message)==str(messages):
-                          pass
-                   
-                   else:
-                          self.addMessage(message=messages,color='white')
-                          old_chat_message = messages 
+            if not messages or messages == old_chat_message:
+                  return
+
+            entries = [line.strip() for line in messages.splitlines() if line.strip()]
+            if not entries:
+                  return
+
+            self.chat_text_edit.blockSignals(True)
+            self.chat_text_edit.clear()
+
+            cursor = self.chat_text_edit.textCursor()
+            block_format = QTextBlockFormat()
+            block_format.setTopMargin(6)
+            block_format.setLeftMargin(10)
+
+            for line in entries:
+                  speaker = line.split(":", 1)[0].strip()
+                  color = QColor("white")
+                  alignment = Qt.AlignLeft
+
+                  speaker_lower = speaker.lower()
+                  if speaker_lower.startswith(Username.lower()):
+                        color = QColor("#64b5f6")  # light blue for user
+                        alignment = Qt.AlignLeft
+                  elif speaker_lower.startswith(Assistantname.lower()):
+                        color = QColor("#98ee99")  # light green for assistant
+                        alignment = Qt.AlignRight
+
+                  cursor.beginEditBlock()
+                  block_format.setAlignment(alignment)
+                  cursor.setBlockFormat(block_format)
+
+                  text_format = QTextCharFormat()
+                  text_format.setForeground(color)
+                  text_format.setFontWeight(QFont.Bold if ":" in line else QFont.Normal)
+                  cursor.setCharFormat(text_format)
+                  cursor.insertText(line + "\n")
+                  cursor.endEditBlock()
+
+            self.chat_text_edit.blockSignals(False)
+            self.chat_text_edit.moveCursor(self.chat_text_edit.textCursor().End)
+            old_chat_message = messages 
 
       def SpeechRecogText(self):
-            with open(TempDirectoryPath('Status.data'), "r", encoding='utf-8') as file:
-                   messages = file.read()
-                   self.label.setText(messages)
+            try:
+                  with open(TempDirectoryPath('Status.data'), "r", encoding='utf-8') as file:
+                         messages = file.read()
+            except FileNotFoundError:
+                  messages = ""
+            self.label.setText(messages)
 
       def load_icon(self, path, width=60, height=60):
             pixmap = QPixmap(path)
@@ -190,7 +238,7 @@ class ChatSection(QWidget):
 
             if self.toggled:
                   self.load_icon(GraphicsDirectoryPath('voice.png'),60, 60)
-                  MicButtonClosed()
+                  MicButtonInitialed()
 
             else:
                   self.load_icon(GraphicsDirectoryPath('mic.png'),60, 60)
@@ -250,9 +298,12 @@ class InitialScreen(QWidget):
              self.timer.start(5)
 
       def SpeechRecogText(self):
-            with open(TempDirectoryPath('Status.data'), "r", encoding='utf-8') as file:
-                   messages = file.read()
-                   self.label.setText(messages)
+            try:
+                  with open(TempDirectoryPath('Status.data'), "r", encoding='utf-8') as file:
+                         messages = file.read()
+            except FileNotFoundError:
+                  messages = ""
+            self.label.setText(messages)
 
       def load_icon(self, path, width=60, height=60):
              pixmap = QPixmap(path)
@@ -290,11 +341,11 @@ class MessageScreen(QWidget):
              
 class CustomTopBar(QWidget):
        
-      def __init__(self, parent, staked_widget):
+      def __init__(self, parent, stacked_widget):
               super().__init__(parent)
               self.initUI()
               self.current_screen = None
-              self.stacked_widgth = staked_widget
+              self.stacked_widgth = stacked_widget
 
       def initUI(self):
              self.setFixedHeight(50)

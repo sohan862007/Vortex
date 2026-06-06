@@ -32,8 +32,9 @@ subprocesses = []
 Functions = ["open", "close", "play", "system", "content", "google search", "youtube search"]
 
 def ShowDefaultChatIfNoChats():
-      File = open(r'Data\ChatLog.json',"r", encoding='utf-8')
-      if len(File.read())<5:
+      with open(r'Data\ChatLog.json',"r", encoding='utf-8') as file:
+            needs_default = len(file.read())<5
+      if needs_default:
             with open(TempDirectoryPath('Database.data'), 'w', encoding='Utf-8') as file:
                     file.write("")
 
@@ -99,9 +100,15 @@ def MainExecution():
       )
 
       for queries in Decision:
-            if "generate " in queries:
-                  ImageGenerationQuery = str(queries)
-                  ImageExecution = True
+            lowered_query = queries.lower()
+            if lowered_query.startswith("generate"):
+                  # Remove the leading "generate" keyword and any commas that break downstream parsing
+                  cleaned_query = queries[len("generate"):].strip()
+                  cleaned_query = cleaned_query.lstrip("image").strip() if cleaned_query.lower().startswith("image") else cleaned_query
+                  cleaned_query = cleaned_query.replace(",", " ")
+                  if cleaned_query:
+                        ImageGenerationQuery = cleaned_query
+                        ImageExecution = True
 
       for queries in Decision:
             if TaskExecution == False:
@@ -109,7 +116,7 @@ def MainExecution():
                         run(Automation(list(Decision)))
                         TaskExecution = True
 
-      if ImageExecution == True:
+      if ImageExecution == True and ImageGenerationQuery:
           
             with open(r"Frontend\Files\ImageGeneration.data", "w") as file:
                   file.write(f"{ImageGenerationQuery},True")

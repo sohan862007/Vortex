@@ -16,6 +16,7 @@ async def TextToAudioFile(text: str) -> None:
     if os.path.exists(file_path):  # Check if the file already exists
         os.remove(file_path)  # Remove it to avoid overwriting errors
 
+
    #try:
         # Create Communicate object to generate speech
         communicate = edge_tts.Communicate(text, AssistantVoice, pitch="+5Hz", rate="+13%")

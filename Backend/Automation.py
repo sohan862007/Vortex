@@ -16,6 +16,7 @@ import os #Import os for operating system functionalities.
 # Load environment variables from the .env file. 
 env_vars = dotenv_values(".env") 
 GroqAPIKey = env_vars.get("GroqAPIKey") # Retrieve the Groq API key.
+GroqModel = env_vars.get("GroqModel", "llama-3.1-8b-instant")
 
 # Define CSS classes for parsing specific elements in HTML content.
 classes = ["zCubwf", "hgKElc", "LTKOO sY7ric", "Z0LcW", "gsrt vk_bk FzvWSb YwPhnf", "pclqee", "tw-Data-text tw-text-small tw-ta",
@@ -46,7 +47,7 @@ def GoogleSearch(Topic):
     return True # indicate success
 
 # functions to generate content using ai and save it to a file.
-def Content(Topic):
+def Content(topic):
 
     # nested function to open a file in notepad.
     def OpenNotepad(File):
@@ -58,7 +59,7 @@ def Content(Topic):
         messages.append({"role": "user", "content": f"{prompt}"}) # add the user's prompt to messages.
 
         completion = client.chat.completions.create(
-            model ="mixtral-8x7b-32768", # specify the ai model
+            model =GroqModel, # specify the ai model
             messages=SystemChatBot + messages, # include system instructions and chat history.
             max_tokens=2048, # limit the maximum tokens in the response.
             temperature=0.7, #adjust response randomness.
@@ -71,27 +72,33 @@ def Content(Topic):
 
         # Process streamed response chunks.
         for chunk in completion:
-            if chunk.choicess[0].delta.cuntent: # check for content in the current chunk.
-                Answer += chunk.choicess[0].delta.content # append the content to the answer.
+            if chunk.choices[0].delta.content: # check for content in the current chunk.
+                Answer += chunk.choices[0].delta.content # append the content to the answer.
 
         Answer = Answer.replace('</s>', "") # remove unwanted tokens from the response.
         messages.append({"role": "assistant", "content": Answer}) # Add the AI's response to messages.
         return Answer
 
-    Topic: str = Topic.replace("Content ", "") # remove "content " from the topic.
-    ContentByAI = ContentWriterAI(Topic) # Generate content using ai.
+    topic = topic.strip()
+    if topic.lower().startswith("content "):
+        topic = topic[8:].strip()
+    if not topic:
+        return False
+
+    ContentByAI = ContentWriterAI(topic) # Generate content using ai.
+
+    sanitized_topic = topic.lower().replace(" ", "_")
 
     # Save the generated content to a text file.
-    with open(rf"Data\{Topic.lower().replace(' ',' ')}.txt", "w",encoding="utf-8") as file:
+    with open(rf"Data\{sanitized_topic}.txt", "w",encoding="utf-8") as file:
         file.write(ContentByAI) # write the conent to the file           
-        file.close() 
 
-    OpenNotepad(rf"Data\{Topic.lower().replace(' ','')}.txt") # open the file in notepad 
+    OpenNotepad(rf"Data\{sanitized_topic}.txt") # open the file in notepad 
     return True # indicate success
 
 # function to search for a topic on youtube .
 def YouTubeSearch(Topic):
-    Url4Search = f"https://www.youtube.com/results?seach_query={Topic}"  # construct the Youtube search URL
+    Url4Search = f"https://www.youtube.com/results?search_query={Topic}"  # construct the Youtube search URL
     webbrowser.open(Url4Search) # open the search URL in a web browser.
     return True #indicate success.
 
@@ -99,6 +106,7 @@ def YouTubeSearch(Topic):
 def PlayYoutube(query): 
     playonyt(query)  # Use pywhatkit's playonyt function to play the video.
     return True # indicate success.
+
 
 # function to open an application or a relevant web page.
 def OpenApp(app, sess=requests.session()):
@@ -114,7 +122,7 @@ def OpenApp(app, sess=requests.session()):
                 return []
             soup = BeautifulSoup(html, 'html.parser') # parser the html content.
             links = soup.find_all('a', {'jsname': 'UWckNb'}) # find relevent links.
-            return [link.get('herf') for link in links] # Return the lnks.
+            return [link.get('href') for link in links if link.get('href')] # Return the lnks.
         
         # Nested function to perform a google search and retrive html.
         def search_google(query):
@@ -127,12 +135,14 @@ def OpenApp(app, sess=requests.session()):
             else:
                 print("Failed to retrieve search results. ") # print an error message.
             return None
+            
         
         html = search_google(app) # perform the google search.
 
         if html:
-            link = extract_links(html)[0] # extract the first like from the search results.
-            webopen(link) # open the link in a web browser.
+            extracted_links = extract_links(html)
+            if extracted_links:
+                webopen(extracted_links[0]) # open the link in a web browser.
 
         return True # indicate success.
 # function to class an application.
@@ -178,53 +188,68 @@ def System(command):
     return True # indicate success.
 
 # Asynchronous function to translate and execute user commands.
-async def TranslateAndExecute(command: list[str]):
+async def TranslateAndExecute(commands: list[str]):
 
     funcs = [] # List to store asynchronous task 
 
-    for command in command:
+    for command in commands:
+        if not command:
+            continue
 
-        if command.startswith("open"): # Handle "open" commands
+        normalized_command = command.strip()
+        lower_command = normalized_command.lower()
 
-           if "open it" in command:  #ignore "open it " commands
-               pass
+        if lower_command.startswith("open"): # Handle "open" commands
 
-           if "open file" == command: # ignore "open file" commands.
-               pass
+           if lower_command in ("open it", "open file"):  #ignore specific commands
+               continue
 
-           else:
-               fun = asyncio.to_thread(OpenApp, command.removeprefix("open"))
+           target = normalized_command[len("open"):].strip()
+           if target:
+               fun = asyncio.to_thread(OpenApp, target)
                funcs.append(fun)
 
-        elif command.startswitch("general"):
+        elif lower_command.startswith("general"):
             pass
 
-        elif command.startswitch("real time"):
+        elif lower_command.startswith("real time"):
             pass 
 
-        elif command.startswitch("close"):
-             fun = asyncio.to_thread(CloseApp,command.removeprefix(" close "))
-             funcs.append(fun)
+        elif lower_command.startswith("close"):
+             target = normalized_command[len("close"):].strip()
+             if target:
+                 fun = asyncio.to_thread(CloseApp, target)
+                 funcs.append(fun)
 
-        elif command.startswitch("play"):
-            fun = asyncio.to_thread(PlayYoutube, command.removeprefix("play"))
-            funcs.append(fun)
+        elif lower_command.startswith("play"):
+            query = normalized_command[len("play"):].strip()
+            if query:
+                fun = asyncio.to_thread(PlayYoutube, query)
+                funcs.append(fun)
 
-        elif command.startswitch("content "): # handle content commands
-            fun = asyncio.to_thread(Content, command.removeprefix("content")) # schedule content creation.
-            funcs.append(fun)
+        elif lower_command.startswith("content"): # handle content commands
+            topic = normalized_command[len("content"):].strip() # schedule content creation.
+            if topic:
+                fun = asyncio.to_thread(Content, topic)
+                funcs.append(fun)
 
-        elif command.startswith("google search"): # handle google search commands.
-            fun=asyncio.to_thread(GoogleSearch, command.removeprefix("google search"))  # schedule google search
-            funcs.append(fun)
+        elif lower_command.startswith("google search"): # handle google search commands.
+            query = normalized_command[len("google search"):].strip()
+            if query:
+                fun=asyncio.to_thread(GoogleSearch, query)  # schedule google search
+                funcs.append(fun)
 
-        elif command.startswith("youtube search"): # handle youtube search commands.
-            fun=asyncio.to_thread(YouTubeSearch, command.removeprefix("youtube search"))  # schedule youtube search
-            funcs.append(fun)  
+        elif lower_command.startswith("youtube search"): # handle youtube search commands.
+            query = normalized_command[len("youtube search"):].strip()
+            if query:
+                fun=asyncio.to_thread(YouTubeSearch, query)  # schedule youtube search
+                funcs.append(fun)  
 
-        elif command.startswith("System"): # handle system commands.
-            fun=asyncio.to_thread(System, command.removeprefix("system"))  # schedule system command
-            funcs.append(fun)   
+        elif lower_command.startswith("system"): # handle system commands.
+            command_text = normalized_command[len("system"):].strip()
+            if command_text:
+                fun=asyncio.to_thread(System, command_text)  # schedule system command
+                funcs.append(fun)   
 
         else:
             print(f"No Function Found. For {command}") # print an error for unrecognised commands
@@ -244,3 +269,4 @@ async def Automation(commands: list[str]):
 
     return True # indicate success                   
                                          
+
